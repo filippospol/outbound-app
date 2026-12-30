@@ -3,8 +3,11 @@
 #
 # This script builds the clean data for the Outbound Comms app. It writes:
 #   - data/outbound-clean-data.csv  (plain CSV, kept for other consumers)
-#   - data/outbound-clean-data.rds  (typed bundle the app loads fast: the full
-#     dataset + the CQS exclusion list + a build timestamp)
+#   - data/*.json(.gz)              (the files the browser artifact reads - built
+#     by data/generate-json.R: call log, priority list, mass-exclusion flags,
+#     per-customer index, campaign-stats aggregates and a meta stamp)
+# The old .rds bundle is no longer written (the Shiny app it fed is being replaced
+# by the static artifact); its saveRDS() is kept commented at the foot of the file.
 # Author: Filippos Polyzos
 #
 # ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -377,22 +380,44 @@ if (nzchar(gh_summary)) {
 }
 
 # ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-#' [ =============== CQS LIST + RDS BUNDLE =============== ]
+#' [ =============== CQS LIST =============== ]
 
 # CQS exclusion Profile IDs, as trimmed text (matches how the app compares them).
 exclusion_cqs_ids = suppressMessages(read_sheet(exclusion_url)) %>%
   select(Account_Number) %>% pull() %>% unlist() %>% as.character() %>% trimws()
 message("CQS list: ", length(exclusion_cqs_ids), " Profile IDs")
 
-# One typed bundle the app loads in a single readRDS - far faster than parsing the
-# CSV, and it carries the CQS list so the app never has to read Google Sheets live.
-# `built_at` feeds the app's "Data last updated" stamp (no GitHub API call needed).
-saveRDS(
-  list(
-    outbound = clean_outbound_data,
-    cqs      = exclusion_cqs_ids,
-    built_at = Sys.time()
-  ),
-  "data/outbound-clean-data.rds"
+# ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#' [ =============== JSON EXPORT (for the browser artifact) =============== ]
+
+# The app is moving from Shiny to a static browser artifact, which reads JSON, not
+# an .rds (JavaScript can't read R's serialisation format). generate-json.R is now
+# the single home for the analysis - the exclusion rules, the Answer-Likelihood
+# score, the Mass-Exclusion scheduling and the Campaign-Stats aggregation - and it
+# writes the JSON files the artifact displays. See data/generate-json.R for the
+# full file list and schema.
+build_time = Sys.time()
+source("data/generate-json.R")
+generate_json(
+  outbound = clean_outbound_data,   # the cleaned dataset (was bundle $outbound)
+  cqs      = exclusion_cqs_ids,     # the CQS id vector     (was bundle $cqs)
+  out_dir  = "data",
+  built_at = build_time
 )
-message("Wrote data/outbound-clean-data.rds")
+
+# ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#' [ =============== OLD .rds BUNDLE (superseded) =============== ]
+
+# The Shiny app loaded this single typed bundle via readRDS. The static artifact
+# reads the JSON files above instead, so the bundle is no longer written. Kept
+# commented in case you want to run the old Shiny app alongside during the switch-
+# over: uncomment to resume writing the bundle it reads.
+# saveRDS(
+#   list(
+#     outbound = clean_outbound_data,
+#     cqs      = exclusion_cqs_ids,
+#     built_at = build_time
+#   ),
+#   "data/outbound-clean-data.rds"
+# )
+# message("Wrote data/outbound-clean-data.rds")
