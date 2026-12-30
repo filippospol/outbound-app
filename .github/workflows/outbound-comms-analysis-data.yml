@@ -2,22 +2,23 @@ name: Outbound Comms Analysis - Clean Data
 
 on:
   schedule:
-    - cron: '15 10 * * *'
+    - cron: '15 10 * * *'        # daily, 10:15 UTC
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write                # needed so Commit and Push works on schedule
 
 jobs:
   run-data-cleaner:
-    runs-on: ubuntu-latest        # ← was macos-latest (the cancellations)
+    runs-on: ubuntu-latest       
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Set up R
         uses: r-lib/actions/setup-r@v2
         with:
-          use-public-rspm: true   # ← pulls PRECOMPILED Ubuntu R packages, much faster/safer
+          use-public-rspm: true   # precompiled Ubuntu R binaries — fast, no source-compile pain
 
       - name: Install System Dependencies
         run: |
@@ -29,8 +30,47 @@ jobs:
         run: |
           Rscript -e 'install.packages(c("dplyr","readr","googlesheets4","tidyr","purrr","lubridate","stringr"), repos="https://packagemanager.posit.co/cran/__linux__/jammy/latest")'
 
-      # --- keep your existing steps below unchanged ---
-      # - name: Data Cleaner            (continue-on-error: true)
-      # - name: Debug - List Files
-      # - name: Commit and Push
-      # - name: Data summary            (if: always())
+      - name: Data Cleaner
+        env:
+          GSHEET_SA_JSON: ${{ secrets.GSHEET_SA_JSON }}   # service-account key (see note below)
+        run: |
+          echo "$GSHEET_SA_JSON" > /tmp/sa.json
+          Rscript data/outbound-comms-analysis-clean-data.R
+        # ← REMOVED: continue-on-error: true
+        #   That flag was turning real failures into a green run with no data.
+        #   With it gone, if the cleaner fails the run goes RED and you see why.
+
+      - name: Debug - List Files
+        if: always()
+        run: |
+          echo "=== CSV files ==="
+          ls -la *.csv 2>/dev/null || echo "no CSVs in root"
+          echo "=== data/ folder ==="
+          ls -la data/ || echo "no data/ folder"
+          echo "=== RDS check ==="
+          if [ -f data/outbound-clean-data.rds ]; then
+            echo "OK: data/outbound-clean-data.rds exists"
+          else
+            echo "MISSING: data/outbound-clean-data.rds was NOT written"
+          fi
+
+      - name: Commit and Push
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to commit — data unchanged."
+          else
+            git commit -m "Update outbound clean data ($(date -u +%Y-%m-%d))"
+            git push
+          fi
+
+      - name: Data summary
+        if: always()
+        run: |
+          Rscript -e '
+            # --- keep YOUR existing summary R here, unchanged ---
+            # (row / campaign / month / agent counts, latest call date,
+            #  RDS-written flag, top 15 campaigns by row count)
+          '
