@@ -28,7 +28,7 @@ jobs:
 
       - name: Install R Libraries
         run: |
-          Rscript -e 'install.packages(c("dplyr","readr","googlesheets4","tidyr","purrr","lubridate","stringr"), repos="https://packagemanager.posit.co/cran/__linux__/jammy/latest")'
+          Rscript -e 'install.packages(c("dplyr","readr","googlesheets4","tidyr","purrr","lubridate","stringr"))'
 
       - name: Data Cleaner
         env:
