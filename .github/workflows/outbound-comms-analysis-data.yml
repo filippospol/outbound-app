@@ -6,11 +6,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write                # needed so Commit and Push works on schedule
+  contents: write                # lets Commit and Push write back to the repo
+
+concurrency:                     # stops two runs racing each other to push
+  group: outbound-clean-data
+  cancel-in-progress: false      # a new run waits instead of killing one mid-clean
 
 jobs:
   run-data-cleaner:
-    runs-on: ubuntu-latest       
+    runs-on: ubuntu-latest        # was macos-latest → caused the 15-min queue cancellations
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -18,27 +22,28 @@ jobs:
       - name: Set up R
         uses: r-lib/actions/setup-r@v2
         with:
-          use-public-rspm: true   # precompiled Ubuntu R binaries — fast, no source-compile pain
+          use-public-rspm: true   # configures the correct precompiled-binary repo for THIS runner
 
       - name: Install System Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev
-        # ← was: brew install curl openssl libxml2  (brew is macOS-only → exit 127)
+        # was: brew install curl openssl libxml2  (brew is macOS-only → exit 127)
 
       - name: Install R Libraries
         run: |
           Rscript -e 'install.packages(c("dplyr","readr","googlesheets4","tidyr","purrr","lubridate","stringr"))'
+        # no hardcoded repos= → avoids the libicui18n.so.70 / stringi ICU mismatch
 
       - name: Data Cleaner
         env:
-          GSHEET_SA_JSON: ${{ secrets.GSHEET_SA_JSON }}   # service-account key (see note below)
+          GSHEET_SA_JSON: ${{ secrets.GSHEET_SA_JSON }}   # keep if you're using a service account
         run: |
-          echo "$GSHEET_SA_JSON" > /tmp/sa.json
+          echo "$GSHEET_SA_JSON" > /tmp/sa.json           # keep if using a service account
           Rscript data/outbound-comms-analysis-clean-data.R
-        # ← REMOVED: continue-on-error: true
-        #   That flag was turning real failures into a green run with no data.
-        #   With it gone, if the cleaner fails the run goes RED and you see why.
+        # continue-on-error REMOVED on purpose — real failures now turn the run red
+        # NOTE: keep whatever auth made your last run work. If the sheet is public and the
+        #       script uses gs4_deauth(), you can delete the env: block and the echo line.
 
       - name: Debug - List Files
         if: always()
@@ -61,16 +66,25 @@ jobs:
           git add -A
           if git diff --cached --quiet; then
             echo "Nothing to commit — data unchanged."
-          else
-            git commit -m "Update outbound clean data ($(date -u +%Y-%m-%d))"
-            git push
+            exit 0
           fi
+          git commit -m "Update outbound clean data ($(date -u +%Y-%m-%d))"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
+              && git push origin "HEAD:${GITHUB_REF_NAME}" \
+              && { echo "Pushed on attempt $i"; exit 0; }
+            echo "Push attempt $i rejected, re-syncing and retrying..."
+            sleep 5
+          done
+          echo "Push failed after 3 attempts"
+          exit 1
 
       - name: Data summary
         if: always()
         run: |
           Rscript -e '
-            # --- keep YOUR existing summary R here, unchanged ---
-            # (row / campaign / month / agent counts, latest call date,
-            #  RDS-written flag, top 15 campaigns by row count)
+            ### KEEP YOUR EXISTING SUMMARY R HERE (unchanged from before) ###
+            # row / campaign / month / agent counts, latest call date,
+            # RDS-written flag, top 15 campaigns by row count.
+            # As-is (comment only) it runs clean and will NOT fail the job.
           '
