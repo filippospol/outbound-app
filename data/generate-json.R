@@ -357,7 +357,13 @@ generate_json <- function(outbound, cqs, out_dir = "data", built_at = Sys.time()
       date   = call_date
     ) %>%
     mutate(
-      placed    = !resp %in% not_called_responses,
+      # NB: the row-level flag is `is_placed`, NOT `placed`. If it were named
+      # `placed`, the summarise below (which outputs a column also called
+      # `placed = sum(placed)`) would shadow it: every later `sum(placed & ...)`
+      # would see the scalar count instead of the row vector, so `placed &`
+      # collapses to TRUE and the gender denominators silently count M/F over
+      # ALL rows incl. not-called ones. Keeping the names distinct avoids that.
+      is_placed = !resp %in% not_called_responses,
       ans1      = resp %in% answered_responses,
       unans     = resp == "UNANSWERED",
       ans12     = resp %in% answered_responses | resp2 %in% answered_responses,
@@ -369,13 +375,13 @@ generate_json <- function(outbound, cqs, out_dir = "data", built_at = Sys.time()
   campaign_stats <- cs_base %>%
     group_by(camp, month, agent) %>%
     summarise(
-      placed      = sum(placed),
-      answered1   = sum(placed & ans1),
-      unanswered  = sum(placed & unans),
-      m_placed    = sum(placed & gender == "M"),
-      m_answered  = sum(placed & gender == "M" & ans12),
-      f_placed    = sum(placed & gender == "F"),
-      f_answered  = sum(placed & gender == "F" & ans12),
+      placed      = sum(is_placed),
+      answered1   = sum(is_placed & ans1),
+      unanswered  = sum(is_placed & unans),
+      m_placed    = sum(is_placed & gender == "M"),
+      m_answered  = sum(is_placed & gender == "M" & ans12),
+      f_placed    = sum(is_placed & gender == "F"),
+      f_answered  = sum(is_placed & gender == "F" & ans12),
       recalled    = sum(recalled),
       answered2   = sum(ans2),
       att_positive = sum(eff_att == "Positive"),
