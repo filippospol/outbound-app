@@ -32,7 +32,8 @@ jobs:
 
       - name: Install R Libraries
         run: |
-          Rscript -e 'install.packages(c("dplyr","readr","googlesheets4","tidyr","purrr","lubridate","stringr"))'
+          Rscript -e 'install.packages(c("dplyr","readr","googlesheets4","tidyr","purrr","lubridate","stringr","jsonlite"))'
+        # jsonlite added → generate-json.R writes the artifact's JSON files
         # no hardcoded repos= → avoids the libicui18n.so.70 / stringi ICU mismatch
 
       - name: Data Cleaner
@@ -48,15 +49,21 @@ jobs:
       - name: Debug - List Files
         if: always()
         run: |
-          echo "=== CSV files ==="
-          ls -la *.csv 2>/dev/null || echo "no CSVs in root"
           echo "=== data/ folder ==="
           ls -la data/ || echo "no data/ folder"
-          echo "=== RDS check ==="
-          if [ -f data/outbound-clean-data.rds ]; then
-            echo "OK: data/outbound-clean-data.rds exists"
-          else
-            echo "MISSING: data/outbound-clean-data.rds was NOT written"
+          echo "=== JSON output check ==="
+          missing=0
+          for f in meta.json calls.json.gz priority.json mass-exclusion.json \
+                   customer-index.json.gz campaign-stats.json.gz campaign-daily.json.gz \
+                   full-data.csv.gz; do
+            if [ -f "data/$f" ]; then
+              echo "OK:      data/$f ($(du -h "data/$f" | cut -f1))"
+            else
+              echo "MISSING: data/$f"; missing=1
+            fi
+          done
+          if [ "$missing" = "1" ]; then
+            echo "::warning::one or more JSON outputs were not written — check the Data Cleaner step"
           fi
 
       - name: Commit and Push
