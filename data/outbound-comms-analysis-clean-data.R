@@ -277,9 +277,9 @@ clean_outbound_data = raw_outbound_data %>%
     `Source Tab`, `Sheet Row`
   )
 
-# Plain CSV - kept for any other consumer / the Download-the-raw use. The app no
-# longer reads this; it reads the .rds below.
-write_csv(clean_outbound_data, "data/outbound-clean-data.csv")
+# # Plain CSV - kept for any other consumer / the Download-the-raw use. The app no
+# # longer reads this; it reads the .rds below.
+# write_csv(clean_outbound_data, "data/outbound-clean-data.csv")
 
 # ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #' [ =============== DATA-QUALITY GUARD =============== ]
