@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Outbound App</title>
+<title>Outbound Comms Analysis</title>
+<link rel="icon" type="image/png" href="docs/icon.png">
+<link rel="apple-touch-icon" href="docs/icon.png">
 <meta name="claude:search" content="Internal CRM dashboard for Novibet's Outbound calling team. Review call campaigns and answer-rate and attitude statistics, screen customers against exclusion rules, rank who to call by answer likelihood, and export the data. A restyled web version of the former Shiny app, with KPI tiles, charts and tables in a blue light/dark dashboard theme. Also called the Outbound Comms Analysis app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -85,9 +87,9 @@
     <button role="tab" data-tab="customer">Customer Check</button>
     <button role="tab" data-tab="mass">Mass Exclusion</button>
     <button role="tab" data-tab="priority">Priority</button>
-    <button role="tab" data-tab="stats" aria-selected="true">Campaign Stats</button>
+    <button role="tab" data-tab="stats">Campaign Stats</button>
     <button role="tab" data-tab="download">Download</button>
-    <button role="tab" data-tab="about">About</button>
+    <button role="tab" data-tab="about" aria-selected="true">About</button>
   </nav>
 
   <!-- shared table + status styles -->
@@ -175,7 +177,7 @@
     .ttip .t-sub{display:block;font-weight:500;opacity:.82;font-size:11px;margin-top:2px}
   </style>
 
-  <section class="panel active" id="panel-stats" role="tabpanel">
+  <section class="panel" id="panel-stats" role="tabpanel">
     <div class="tab-help">Pick one or more campaigns to see answer-rate and attitude statistics for the calls already made in them.</div>
     <div class="filters">
       <div class="fld"><label>Campaign(s)</label>
@@ -240,7 +242,7 @@
   </section>
 
   <!-- ===================== ABOUT ===================== -->
-  <section class="panel" id="panel-about" role="tabpanel">
+  <section class="panel active" id="panel-about" role="tabpanel">
     <div class="about">
       <div class="tab-help">What this app is for, what each tab does, and how customers are screened and prioritised.</div>
       <h3>Purpose</h3>
@@ -391,8 +393,7 @@
     META=m; CELLS=s; DAILY=d;
     CAMPS=[...new Set(CELLS.map(r=>r.camp))].sort((a,b)=>a.localeCompare(b));
     paintFresh(); buildCampList();
-    try{ const t=localStorage.getItem('oca_tab'); if(t) showTab(t); }catch(e){}
-  }).catch(err=>{ $('freshline').innerHTML='<span style="color:var(--bad);font-weight:600">Could not load data files</span>'; console.error(err); });
+  }).catch(err=>{ $('freshline').innerHTML='<span style="color:var(--bad);font-weight:600">Could not load data — serve this page with its data/ folder</span>'; console.error(err); });
 
   function paintFresh(){
     const bu=META.built_at?new Date(META.built_at):null, lc=META.latest_call_date||'—';
@@ -562,7 +563,7 @@
   /* ---------- Call Log ---------- */
   const CL_DISPLAY=['Campaign','Username','Profile ID','Email Ban','Account Manager(VIP) / Black List','VIP Category','Type','Value',"Agent's Gender",'Agent','Date of Call','Time of Call','Month of Call','Response','Attitude','Reason','Promo Code Credited','Comments'];
   let clInit=false, clRows=[], clPage=0, clPageSize=50; const CL_CAP=10000; const clSel={months:new Set()};
-  function ensureCallLog(){ if(clInit) return; clInit=true; ensureIndex().then(buildMonthMS); }
+  function ensureCallLog(){ if(clInit) return; clInit=true; ensureIndex().then(buildMonthMS).catch(e=>{ clInit=false; $('clStatus').innerHTML='<span style="color:var(--bad)">Could not load the call data. This page must be served with its data/ folder.</span>'; }); }
   function buildMonthMS(){
     const list=$('clmList'); list.innerHTML=''; clSel.months=new Set([CALLS_INDEX.latest]);
     CALLS_INDEX.months.slice().reverse().forEach(m=>{ const row=document.createElement('label'); row.className='ms-row';
@@ -630,7 +631,7 @@
   function ensureCustomer(){
     if(ccInit) return; ccInit=true;
     $('ccPanel').innerHTML='<div class="cc-hint">Enter a Profile ID above to see their status and call history.</div>';
-    Promise.all([fetchData('customer-index.json.gz'),fetchData('customer-months.json.gz'),ensureIndex()]).then(([idx,cm])=>{ CUSTIDX=new Map(idx.map(r=>[String(r['Profile ID']),r])); CUSTMONTHS=cm; });
+    Promise.all([fetchData('customer-index.json.gz'),fetchData('customer-months.json.gz'),ensureIndex()]).then(([idx,cm])=>{ CUSTIDX=new Map(idx.map(r=>[String(r['Profile ID']),r])); CUSTMONTHS=cm; }).catch(e=>{ ccInit=false; $('ccPanel').innerHTML='<div class="cc-hint" style="color:var(--bad)">Could not load the customer data. This page must be served with its data/ folder.</div>'; });
   }
   const CC_TAIL=['Date of Call','Time of Call','Response','Attitude','Reason','Response 2nd attempt','Attitude 2nd attempt','Reason 2nd attempt','Comments'];
   let ccT; $('ccInput').oninput=()=>{ clearTimeout(ccT); ccT=setTimeout(ccLookup,220); };
