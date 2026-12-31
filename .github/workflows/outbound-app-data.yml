@@ -1,4 +1,4 @@
-name: Outbound Comms Analysis - Clean Data
+name: Outbound App - Clean Data
 
 on:
   schedule:
