@@ -46,6 +46,11 @@ jobs:
         # NOTE: keep whatever auth made your last run work. If the sheet is public and the
         #       script uses gs4_deauth(), you can delete the env: block and the echo line.
 
+      - name: Split calls for the dashboard
+        run: python3 data/split-calls.py
+        # Writes the slim per-month files the GitHub Pages dashboard reads:
+        # data/calls/<month>.json.gz, data/calls-index.json, data/customer-months.json.gz
+
       - name: Debug - List Files
         if: always()
         run: |
